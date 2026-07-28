@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum FileStatus {
+  PENDING
+  VERIFYING
+  READY
+  FAILED
+  DELETED
+}
+
+enum AuditAction {
+  USER_REGISTERED
+  USER_LOGGED_IN
+  FILE_CREATED
+  FILE_DOWNLOADED
+  FILE_DELETED
+  SHARE_CREATED
+  API_KEY_CREATED
+  API_KEY_REVOKED
+}
+
+model User {
+  id                String          @id @default(uuid()) @db.Uuid
+  email             String          @unique
+  name              String
+  passwordHash      String
+  locale            String          @default("zh-CN")
+  theme             String          @default("system")
+  quotaBytes        BigInt          @default(10737418240)
+  usedBytes         BigInt          @default(0)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  sessions          Session[]
+  files             FileObject[]
+  folders           Folder[]
+  shares            ShareLink[]
+  apiKeys           ApiKey[]
+  uploadSessions    UploadSession[]
+  auditEvents       AuditEvent[]
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  tokenHash  String   @unique
+  userId     String   @db.Uuid
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Folder {
+  id         String       @id @default(uuid()) @db.Uuid
+  name       String
+  userId     String       @db.Uuid
+  parentId   String?      @db.Uuid
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent     Folder?      @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children   Folder[]     @relation("FolderTree")
+  files      FileObject[]
+
+  @@unique([userId, parentId, name])
+  @@index([userId, parentId])
+}
+
+model FileObject {
+  id          String          @id @default(uuid()) @db.Uuid
+  name        String
+  objectKey   String          @unique
+  mimeType    String
+  sizeBytes   BigInt
+  checksum    String?
+  status      FileStatus      @default(PENDING)
+  userId      String          @db.Uuid
+  folderId    String?         @db.Uuid
+  deletedAt   DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder      Folder?         @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  shares      ShareLink[]
+  uploads     UploadSession[]
+
+  @@index([userId, folderId, status, createdAt])
+}
+
+model UploadSession {
+  id          String      @id @default(uuid()) @db.Uuid
+  fileId      String      @db.Uuid
+  userId      String      @db.Uuid
+  expiresAt   DateTime
+  completedAt DateTime?
+  createdAt   DateTime    @default(now())
+  file        FileObject  @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model ShareLink {
+  id            String      @id @default(uuid()) @db.Uuid
+  token         String      @unique
+  fileId        String      @db.Uuid
+  userId        String      @db.Uuid
+  passwordHash  String?
+  expiresAt     DateTime?
+  maxDownloads  Int?
+  downloadCount Int         @default(0)
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  file          FileObject  @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model ApiKey {
+  id         String    @id @default(uuid()) @db.Uuid
+  name       String
+  prefix     String
+  keyHash    String    @unique
+  scopes     String[]
+  userId     String    @db.Uuid
+  expiresAt  DateTime?
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model AuditEvent {
+  id         String      @id @default(uuid()) @db.Uuid
+  action     AuditAction
+  userId     String      @db.Uuid
+  targetId   String?
+  ipAddress  String?
+  metadata   Json?
+  createdAt  DateTime    @default(now())
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
