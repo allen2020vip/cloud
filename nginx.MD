@@ -19,7 +19,6 @@
 server {
     listen 80;
     listen 443 ssl;
-    listen 443 quic;
     http2 on;
     server_name cloud.allencn.cn;
 
@@ -41,7 +40,6 @@ server {
     ssl_session_tickets off;
 
     add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header Alt-Svc 'h3=":443"; ma=86400' always;
 
     # 禁止访问代码目录中的敏感文件
     location ~ ^/(?:\.env(?:\.|$)|\.git(?:/|$)|\.svn(?:/|$)|\.hg(?:/|$)|\.user\.ini|\.htaccess|README\.md|LICENSE)(?:/|$) {
@@ -57,9 +55,6 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_cache_bypass $http_upgrade;
 
         proxy_connect_timeout 60s;
         proxy_send_timeout 3600s;
@@ -129,7 +124,6 @@ server {
 server {
     listen 80;
     listen 443 ssl;
-    listen 443 quic;
     http2 on;
     server_name files.cloud.allencn.cn;
 
@@ -151,7 +145,6 @@ server {
     ssl_session_tickets off;
 
     add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header Alt-Svc 'h3=":443"; ma=86400' always;
 
     # 预签名上传和下载需要大请求体、长超时，并关闭代理缓冲
     client_max_body_size 5g;
