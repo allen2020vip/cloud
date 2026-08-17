@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { authorize } from "@/server/auth/authorize";
 import { getDb } from "@/server/db/client";
+import { chargeQuota } from "@/server/db/quota";
 import { apiError, ok } from "@/server/http/response";
 
 const schema = z.discriminatedUnion("action", [
@@ -38,12 +39,7 @@ export async function POST(request: NextRequest) {
       const total = files.reduce((sum, file) => sum + file.sizeBytes, 0n);
 
       if (input.action === "restore") {
-        const charged = await tx.$queryRaw<Array<{ id: string }>>`
-          UPDATE "User" SET "usedBytes" = "usedBytes" + ${total}, "updatedAt" = NOW()
-          WHERE "id" = ${principal.userId}::uuid AND "usedBytes" + ${total} <= "quotaBytes"
-          RETURNING "id"
-        `;
-        if (!charged.length) throw new Error("QUOTA_EXCEEDED");
+        await chargeQuota(tx, principal.userId, total);
         const restored = await tx.fileObject.updateMany({
           where: { id: { in: files.map(file => file.id) }, userId: principal.userId, status: "DELETED" },
           data: { status: "READY", deletedAt: null, ...(input.folderId !== undefined ? { folderId: input.folderId } : {}) },

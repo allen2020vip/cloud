@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { authorize } from "@/server/auth/authorize";
 import { getDb } from "@/server/db/client";
+import { chargeQuota } from "@/server/db/quota";
 import { apiError, ok } from "@/server/http/response";
 
 const patchSchema = z.object({
@@ -23,12 +24,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       const deleted = await getDb().fileObject.findFirst({ where: { id, userId: principal.userId, status: "DELETED", deletedAt: { not: null } } });
       if (!deleted) throw new Error("FILE_NOT_FOUND");
       await getDb().$transaction(async tx => {
-        const charged = await tx.$queryRaw<Array<{ id: string }>>`
-          UPDATE "User" SET "usedBytes" = "usedBytes" + ${deleted.sizeBytes}, "updatedAt" = NOW()
-          WHERE "id" = ${principal.userId}::uuid AND "usedBytes" + ${deleted.sizeBytes} <= "quotaBytes"
-          RETURNING "id"
-        `;
-        if (!charged.length) throw new Error("QUOTA_EXCEEDED");
+        await chargeQuota(tx, principal.userId, deleted.sizeBytes);
         const restored = await tx.fileObject.updateMany({
           where: { id, userId: principal.userId, status: "DELETED", deletedAt: { not: null } },
           data: { status: "READY", deletedAt: null, ...(input.name ? { name: input.name } : {}), ...(input.folderId !== undefined ? { folderId: input.folderId } : {}) },

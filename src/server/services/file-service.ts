@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getDb } from "@/server/db/client";
+import { chargeQuota } from "@/server/db/quota";
 import { getEnv } from "@/server/config/env";
 import { assertQuota } from "@/server/domain/upload";
 import type { AuthPrincipal } from "@/server/domain/auth";
@@ -18,7 +19,7 @@ export class FileService {
           status: input.trash ? "DELETED" : "READY",
           deletedAt: input.trash ? { not: null } : null,
           ...(input.folderId ? { folderId: input.folderId } : {}),
-          ...(input.query ? { name: { contains: input.query, mode: "insensitive" as const } } : {}),
+          ...(input.query ? { name: { contains: input.query } } : {}),
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: limit + 1,
@@ -93,14 +94,7 @@ export class FileService {
         throw new Error("UPLOAD_ALREADY_PROCESSING");
       }
 
-      const charged = await tx.$queryRaw<Array<{ id: string }>>`
-        UPDATE "User"
-        SET "usedBytes" = "usedBytes" + ${upload.file.sizeBytes}, "updatedAt" = NOW()
-        WHERE "id" = ${principal.userId}::uuid
-          AND "usedBytes" + ${upload.file.sizeBytes} <= "quotaBytes"
-        RETURNING "id"
-      `;
-      if (!charged.length) throw new Error("QUOTA_EXCEEDED");
+      await chargeQuota(tx, principal.userId, upload.file.sizeBytes);
 
       await tx.fileObject.update({ where: { id: upload.fileId }, data: { status: "READY" } });
       await tx.uploadSession.update({ where: { id: upload.id }, data: { completedAt: new Date() } });
