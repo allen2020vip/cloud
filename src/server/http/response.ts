@@ -34,5 +34,8 @@ export function apiError(error: unknown) {
     UPLOAD_ALREADY_PROCESSING: [409, "Upload is already being verified"],
   };
   const [status, message] = known[code] ?? [500, "Unexpected server error"];
+  if (status === 500) {
+    console.error("Unhandled API error", { requestId, error });
+  }
   return NextResponse.json({ error: { code, message, requestId } }, { status });
 }

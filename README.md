@@ -76,6 +76,59 @@ curl http://localhost:3000/api/v1/files \
 
 项目使用 Next.js standalone 输出。生产环境运行前执行 `npm run db:migrate`，开发环境可使用 `npm run db:push`，并保证 S3 Bucket 为私有读写。反向代理应启用 HTTPS，`APP_URL` 应设置为公开域名。
 
+### 服务器拉取仓库代码
+
+服务器使用 Node.js 22 和 PM2 时，在服务器终端执行以下命令。首次部署使用克隆命令，后续更新从 `main` 分支拉取最新代码。
+
+首次部署：
+
+```bash
+mkdir -p /www/wwwroot/cloud.allencn.cn
+cd /www/wwwroot/cloud.allencn.cn
+git clone https://github.com/allen2020vip/cloud.git app
+cd app
+```
+
+后续更新：
+
+```bash
+cd /www/wwwroot/cloud.allencn.cn/app
+git status
+git pull origin main
+```
+
+如果 `git status` 显示服务器存在本地修改，先保存修改，再拉取仓库代码：
+
+```bash
+cd /www/wwwroot/cloud.allencn.cn/app
+git stash push -u -m "server-local-before-update"
+git pull origin main
+git stash pop
+```
+
+拉取代码后重新安装依赖、生成 Prisma Client、执行生产迁移并构建 standalone 应用：
+
+```bash
+export PATH=/www/server/nodejs/v22.12.0/bin:$PATH
+hash -r
+npm ci
+npm run db:generate
+npm run db:migrate
+npm run build
+```
+
+构建完成后使用 standalone server 启动应用，不要使用 `npm start`：
+
+```bash
+pm2 delete cloud-storage 2>/dev/null || true
+HOSTNAME=127.0.0.1 PORT=3000 NODE_ENV=production \
+pm2 start /www/server/nodejs/v22.12.0/bin/node \
+  --name cloud-storage \
+  --cwd /www/wwwroot/cloud.allencn.cn/app \
+  -- .next/standalone/server.js
+pm2 save
+```
+
 数据库使用 MariaDB 或 MySQL。生产 `DATABASE_URL` 格式为 `mysql://用户名:URL编码后的密码@127.0.0.1:3306/aether_drive`。在宝塔创建数据库后，为该用户授予对应库的全部权限；项目的初始迁移只可应用到空数据库。此前基于 PostgreSQL 的数据库不能直接执行该迁移，必须先完成独立的数据导出与转换。
 
 当 Web 服务与对象存储位于 Docker 私网时，`S3_ENDPOINT` 应填写服务端可访问的内部地址（例如 `http://minio:9000`），`S3_PUBLIC_ENDPOINT` 应填写浏览器可访问的公开地址（例如 `https://files.example.com`）。预签名 URL 会使用公开地址，校验和删除操作使用内部地址。
