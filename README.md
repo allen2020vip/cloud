@@ -5,7 +5,7 @@
 ## 功能
 
 - 邮箱注册登录、Argon2id 密码哈希与安全 Cookie 会话
-- PostgreSQL 用户隔离、存储配额和文件元数据
+- MariaDB 用户隔离、存储配额和文件元数据
 - MinIO、Cloudflare R2、AWS S3 等 S3 兼容对象存储
 - 多文件拖放上传、进度、校验、失败反馈与临时下载链接
 - 可过期、可选密码和下载次数限制的分享链接
@@ -22,7 +22,7 @@ Copy-Item .env.example .env
 
 生产环境必须替换 `AUTH_SECRET`、数据库密码和 S3 凭据。
 
-### 2. 启动 PostgreSQL 与 MinIO
+### 2. 启动 MariaDB 与 MinIO
 
 ```powershell
 docker compose up -d
@@ -75,5 +75,7 @@ curl http://localhost:3000/api/v1/files \
 ## 生产部署
 
 项目使用 Next.js standalone 输出。生产环境运行前执行 `npm run db:migrate`，开发环境可使用 `npm run db:push`，并保证 S3 Bucket 为私有读写。反向代理应启用 HTTPS，`APP_URL` 应设置为公开域名。
+
+数据库使用 MariaDB 或 MySQL。生产 `DATABASE_URL` 格式为 `mysql://用户名:URL编码后的密码@127.0.0.1:3306/aether_drive`。在宝塔创建数据库后，为该用户授予对应库的全部权限；项目的初始迁移只可应用到空数据库。此前基于 PostgreSQL 的数据库不能直接执行该迁移，必须先完成独立的数据导出与转换。
 
 当 Web 服务与对象存储位于 Docker 私网时，`S3_ENDPOINT` 应填写服务端可访问的内部地址（例如 `http://minio:9000`），`S3_PUBLIC_ENDPOINT` 应填写浏览器可访问的公开地址（例如 `https://files.example.com`）。预签名 URL 会使用公开地址，校验和删除操作使用内部地址。

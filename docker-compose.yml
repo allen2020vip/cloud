@@ -1,16 +1,17 @@
 services:
-  postgres:
-    image: postgres:17-alpine
+  mariadb:
+    image: mariadb:11.8
     environment:
-      POSTGRES_USER: aether
-      POSTGRES_PASSWORD: aether
-      POSTGRES_DB: aether_drive
+      MARIADB_USER: aether
+      MARIADB_PASSWORD: aether
+      MARIADB_DATABASE: aether_drive
+      MARIADB_ROOT_PASSWORD: aether-root-password
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - mariadb_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aether -d aether_drive"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -39,5 +40,5 @@ services:
       exit 0;"
 
 volumes:
-  postgres_data:
+  mariadb_data:
   minio_data:

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { getDb } from "@/server/db/client";
-import type { ApiScope, AuthPrincipal } from "@/server/domain/auth";
+import { parseApiScopes, type ApiScope, type AuthPrincipal } from "@/server/domain/auth";
 import { createSecret, hashToken } from "./crypto";
 
 const SESSION_COOKIE = "aether_session";
@@ -36,8 +36,10 @@ export async function authenticate(request: NextRequest): Promise<AuthPrincipal>
       include: { user: true },
     });
     if (!key) throw new Error("UNAUTHORIZED");
+    const scopes = parseApiScopes(key.scopes);
+    if (!scopes) throw new Error("UNAUTHORIZED");
     await getDb().apiKey.update({ where: { id: key.id }, data: { lastUsedAt: new Date() } });
-    return { userId: key.user.id, email: key.user.email, name: key.user.name, kind: "api-key", scopes: key.scopes as ApiScope[] };
+    return { userId: key.user.id, email: key.user.email, name: key.user.name, kind: "api-key", scopes };
   }
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
