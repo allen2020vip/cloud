@@ -117,6 +117,23 @@ npm run db:migrate
 npm run build
 ```
 
+如果服务器是 EL8/CentOS 8 等使用旧版 glibc 的系统，`argon2` 的预编译文件可能报 `GLIBC_2.34 not found`。不要手动升级系统 glibc，应在服务器上使用本机工具链重新编译 `argon2`，然后清理并重建 standalone 输出：
+
+```bash
+cd /www/wwwroot/cloud.allencn.cn/app
+export PATH=/www/server/nodejs/v22.12.0/bin:$PATH
+export PYTHON=/usr/bin/python3.9
+export npm_config_build_from_source=true
+rm -rf node_modules/argon2/build
+npm rebuild argon2 --build-from-source
+node -e "require('argon2'); console.log('argon2 source build ok')"
+rm -rf .next
+npm run build
+node -e "require('./.next/standalone/node_modules/argon2'); console.log('standalone argon2 ok')"
+```
+
+如果缺少编译工具，先执行 `dnf install -y python39 gcc gcc-c++ make`。只有依次看到 `argon2 source build ok` 和 `standalone argon2 ok` 后才重启应用。
+
 构建完成后使用 standalone server 启动应用，不要使用 `npm start`：
 
 ```bash
